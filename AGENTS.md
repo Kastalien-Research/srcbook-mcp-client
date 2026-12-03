@@ -80,18 +80,16 @@ Other conventions already in place, worth keeping:
 
 ## Pull requests
 
-Stacked PRs with [Graphite](https://graphite.dev). The repo is initialized, trunk is `main`.
+Plain `git` and the `gh` CLI. Trunk is `main`, which only accepts changes through a pull request.
 
 ```bash
-gt create -m "message"   # new branch on top of current
-gt submit --stack        # push and open/update PRs
-gt sync                  # after a merge: pull trunk, restack, offer to delete merged branches
-gt ls                    # see the stack
+git switch -c my-change main
+git push -u origin my-change
+gh pr create --repo Kastalien-Research/srcbook-mcp-client --base main
 ```
 
-Use `gt`, not manual `git rebase`. The repo squash-merges, which breaks patch-id matching for
-any branch with more than one commit — vanilla `git rebase` will replay already-merged changes
-and conflict. `gt sync` handles it.
+Pass `--repo`. This repository is a fork, and without it `gh` targets the upstream parent,
+`srcbookdev/srcbook`.
 
 One commit per logical change. No `Co-Authored-By` trailers.
 
