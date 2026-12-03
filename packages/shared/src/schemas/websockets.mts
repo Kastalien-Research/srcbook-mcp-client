@@ -1,5 +1,11 @@
 import z from 'zod';
-import { CellSchema, MarkdownCellSchema, CodeCellSchema, CellUpdateAttrsSchema } from './cells.mjs';
+import {
+  CellSchema,
+  MarkdownCellSchema,
+  CodeCellSchema,
+  McpCellSchema,
+  CellUpdateAttrsSchema,
+} from './cells.mjs';
 import {
   TsServerDefinitionLocationSchema,
   TsServerDiagnosticSchema,
@@ -25,7 +31,7 @@ export const CellStopPayloadSchema = z.object({
 
 export const CellCreatePayloadSchema = z.object({
   index: z.number(),
-  cell: z.union([MarkdownCellSchema, CodeCellSchema]),
+  cell: z.union([MarkdownCellSchema, CodeCellSchema, McpCellSchema]),
 });
 
 export const CellUpdatePayloadSchema = z.object({
@@ -142,4 +148,69 @@ export const TsConfigUpdatedPayloadSchema = z.object({
 ///////////////////////
 export const DepsInstallPayloadSchema = z.object({
   packages: z.array(z.string()).optional(),
+});
+
+/////////
+// MCP //
+/////////
+
+// Sent by the server when it adds a cell itself (the orchestrator does).
+export const CellCreatedPayloadSchema = z.object({
+  index: z.number(),
+  cell: CellSchema,
+});
+
+export const McpProgressPayloadSchema = z.object({
+  cellId: z.string(),
+  progress: z.number(),
+  total: z.number().optional(),
+  message: z.string().optional(),
+});
+
+// `inputRequests` and `inputResponses` are passed through in the shapes the MCP
+// specification gives them, keyed by the identifiers the server chose.
+export const McpInputRequestPayloadSchema = z.object({
+  cellId: z.string(),
+  inputRequests: z.record(z.string(), z.any()),
+});
+
+export const McpInputResponsePayloadSchema = z.object({
+  cellId: z.string(),
+  inputResponses: z.record(z.string(), z.any()),
+});
+
+export const McpAuthRequestPayloadSchema = z.object({
+  cellId: z.string(),
+  authorizationUrl: z.string(),
+});
+
+export const McpResultPayloadSchema = z.object({
+  cellId: z.string(),
+  result: z.record(z.string(), z.any()),
+});
+
+export const McpErrorPayloadSchema = z.object({
+  cellId: z.string(),
+  message: z.string(),
+});
+
+export const McpResourcesChangedPayloadSchema = z.object({
+  server: z.string(),
+  resources: z
+    .array(z.object({ uri: z.string(), name: z.string(), title: z.string().optional() }))
+    .optional(),
+});
+
+export const OrchestratorStartPayloadSchema = z.object({
+  question: z.string(),
+});
+
+export const OrchestratorStopPayloadSchema = z.object({});
+
+export const OrchestratorUpdatedPayloadSchema = z.object({
+  status: z.enum(['running', 'waiting', 'done', 'failed', 'stopped']),
+  message: z.string().optional(),
+  assessmentCellId: z.string().optional(),
+  authorizationUrl: z.string().optional(),
+  error: z.string().optional(),
 });

@@ -1,5 +1,5 @@
 import { marked, type Tokens } from 'marked';
-import { CodeCellType, MarkdownCellType, TitleCellType } from '@srcbook/shared';
+import { CodeCellType, MarkdownCellType, McpCellType, TitleCellType } from '@srcbook/shared';
 import { Circle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCells } from '@srcbook/components/src/components/use-cell';
@@ -9,8 +9,13 @@ type PropsType = Record<string, never>;
 export default function SessionMenuPanelTableOfContents(_props: PropsType) {
   const { cells: allCells } = useCells();
   const cells = allCells.filter((cell) => {
-    return cell.type === 'title' || cell.type === 'markdown' || cell.type === 'code';
-  }) as Array<TitleCellType | CodeCellType | MarkdownCellType>;
+    return (
+      cell.type === 'title' ||
+      cell.type === 'markdown' ||
+      cell.type === 'code' ||
+      cell.type === 'mcp'
+    );
+  }) as Array<TitleCellType | CodeCellType | MarkdownCellType | McpCellType>;
 
   return (
     <>
@@ -18,7 +23,9 @@ export default function SessionMenuPanelTableOfContents(_props: PropsType) {
 
       <div className="max-w-60 text-tertiary-foreground pr-10">
         {cells.map((cell) => {
-          const isRunningCell = cell.type === 'code' && cell.status === 'running';
+          const isRunningCell =
+            (cell.type === 'code' && cell.status === 'running') ||
+            (cell.type === 'mcp' && cell.status !== 'idle');
           return (
             <div
               key={cell.id}
@@ -44,11 +51,13 @@ export default function SessionMenuPanelTableOfContents(_props: PropsType) {
   );
 }
 
-const tocFromCell = (cell: TitleCellType | CodeCellType | MarkdownCellType) => {
+const tocFromCell = (cell: TitleCellType | CodeCellType | MarkdownCellType | McpCellType) => {
   if (cell.type === 'title') {
     return cell.text;
   } else if (cell.type === 'code') {
     return cell.filename;
+  } else if (cell.type === 'mcp') {
+    return cell.tool ? `MCP: ${cell.tool}` : 'MCP tool call';
   } else if (cell.type === 'markdown') {
     const tokens = marked.lexer(cell.text);
     const heading = tokens.find((token) => token.type === 'heading') as Tokens.Heading | undefined;

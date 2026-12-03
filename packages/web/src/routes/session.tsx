@@ -4,7 +4,10 @@ import {
   CellType,
   CellOutputPayloadType,
   CellUpdatedPayloadType,
+  CellCreatedPayloadType,
   CellUpdateAttrsType,
+  McpCellType,
+  OrchestratorUpdatedPayloadType,
   TsServerCellDiagnosticsPayloadType,
   CodeLanguageType,
   MarkdownCellType,
@@ -19,6 +22,9 @@ import TitleCell from '@srcbook/components/src/components/cells/title';
 import MarkdownCell from '@srcbook/components/src/components/cells/markdown';
 import ControlledCodeCell from '@/components/cells/code';
 import GenerateAiCell from '@/components/cells/generate-ai';
+import McpCell from '@/components/cells/mcp';
+import OrchestratorPanel from '@/components/orchestrator-panel';
+import { useMcpRuns, useMcpServers } from '@/components/use-mcp';
 import SessionMenu, { SESSION_MENU_PANELS, Panel } from '@/components/session-menu';
 import { Button } from '@srcbook/components/src/components/ui/button';
 import { SessionChannel } from '@/clients/websocket';
@@ -130,6 +136,8 @@ function Session(props: SessionProps) {
     createCodeCell,
     createMarkdownCell,
     createGenerateAiCell,
+    createMcpCell,
+    insertCellIfMissing,
     setOutput,
     setTsServerDiagnostics,
     setTsServerSuggestions,
@@ -142,6 +150,32 @@ function Session(props: SessionProps) {
     installing: installingDependencies,
     output: dependencyInstallOutput,
   } = usePackageJson();
+
+  const {
+    servers: mcpServers,
+    tools: mcpTools,
+    error: mcpServerError,
+    addServer: addMcpServer,
+    loadTools: loadMcpTools,
+  } = useMcpServers();
+
+  // Listing tools needs a sign-in. A call that completed proves there is one now.
+  const onMcpCallCompleted = useCallback(
+    (serverId: string) => {
+      if (!mcpTools[serverId]?.length) {
+        loadMcpTools(serverId);
+      }
+    },
+    [mcpTools, loadMcpTools],
+  );
+
+  const { runs: mcpRuns, setResult: setMcpResult } = useMcpRuns(
+    channel,
+    allCells,
+    onMcpCallCompleted,
+  );
+
+  const [orchestrator, setOrchestrator] = useState<OrchestratorUpdatedPayloadType | null>(null);
 
   const [depsInstallModalOpen, setDepsInstallModalOpen] = useState(false);
   const [[selectedPanelName, selectedPanelOpen], setSelectedPanelNameAndOpen] = useState<
@@ -163,7 +197,7 @@ function Session(props: SessionProps) {
     if (!channel) {
       return;
     }
-    if (cell.type !== 'code' && cell.type !== 'markdown') {
+    if (cell.type !== 'code' && cell.type !== 'markdown' && cell.type !== 'mcp') {
       throw new Error(`Cannot delete cell of type '${cell.type}'`);
     }
 
@@ -227,6 +261,45 @@ function Session(props: SessionProps) {
     return () => channel.off('cell:updated', callback);
   }, [channel, updateCell]);
 
+  useEffect(() => {
+    if (!channel) {
+      return;
+    }
+    const callback = (payload: CellCreatedPayloadType) => {
+      insertCellIfMissing(payload.cell, payload.index);
+    };
+
+    channel.on('cell:created', callback);
+
+    return () => channel.off('cell:created', callback);
+  }, [channel, insertCellIfMissing]);
+
+  useEffect(() => {
+    if (!channel) {
+      return;
+    }
+    const callback = (payload: OrchestratorUpdatedPayloadType) => {
+      setOrchestrator(payload);
+    };
+
+    channel.on('orchestrator:updated', callback);
+
+    return () => channel.off('orchestrator:updated', callback);
+  }, [channel]);
+
+  function startOrchestrator(question: string) {
+    if (!channel) {
+      return;
+    }
+    // Shown until the server's first status message replaces it.
+    setOrchestrator({ status: 'running', message: 'Starting' });
+    channel.push('orchestrator:start', { question });
+  }
+
+  function stopOrchestrator() {
+    channel?.push('orchestrator:stop', {});
+  }
+
   function updateCellOnServer(cell: CellType, updates: CellUpdateAttrsType) {
     if (!channel) {
       return;
@@ -237,7 +310,7 @@ function Session(props: SessionProps) {
     });
   }
 
-  async function createNewCell(type: 'code' | 'markdown' | 'generate-ai', index: number) {
+  async function createNewCell(type: 'code' | 'markdown' | 'generate-ai' | 'mcp', index: number) {
     if (!channel) {
       return;
     }
@@ -257,6 +330,10 @@ function Session(props: SessionProps) {
         break;
       case 'generate-ai':
         cell = createGenerateAiCell(index);
+        break;
+      case 'mcp':
+        cell = createMcpCell(index, { server: mcpServers[0]?.id ?? '' });
+        channel.push('cell:create', { index, cell });
         break;
     }
   }
@@ -286,7 +363,13 @@ function Session(props: SessionProps) {
   // TOOD: We need to stop treating titles and package.json as cells.
   const [titleCellUncasted, _packageJsonCell, ...remainingCells] = allCells;
   const titleCell = titleCellUncasted as TitleCellType;
-  const cells = remainingCells as (MarkdownCellType | CodeCellType | GenerateAICellType)[];
+  const cells = remainingCells as (
+    | MarkdownCellType
+    | CodeCellType
+    | McpCellType
+    | GenerateAICellType
+  )[];
+  const assessmentCellId = orchestrator?.status === 'done' ? orchestrator.assessmentCellId : null;
 
   useEffect(() => {
     let result: () => void = () => {};
@@ -391,6 +474,17 @@ function Session(props: SessionProps) {
               />
             )}
 
+            {!readOnly ? (
+              <OrchestratorPanel
+                servers={mcpServers}
+                serverError={mcpServerError}
+                addServer={addMcpServer}
+                state={orchestrator}
+                onStart={startOrchestrator}
+                onStop={stopOrchestrator}
+              />
+            ) : null}
+
             {cells.map((cell, idx) => (
               <div key={cell.id}>
                 {readOnly ? (
@@ -401,6 +495,7 @@ function Session(props: SessionProps) {
                     createCodeCell={() => createNewCell('code', idx + 2)}
                     createMarkdownCell={() => createNewCell('markdown', idx + 2)}
                     createGenerateAiCodeCell={() => createNewCell('generate-ai', idx + 2)}
+                    createMcpCell={() => createNewCell('mcp', idx + 2)}
                   />
                 )}
 
@@ -418,9 +513,38 @@ function Session(props: SessionProps) {
                 )}
 
                 {cell.type === 'markdown' && readOnly && <MarkdownCell readOnly cell={cell} />}
-                {cell.type === 'markdown' && !readOnly && (
+                {cell.type === 'markdown' && !readOnly && cell.id !== assessmentCellId && (
                   <MarkdownCell
                     cell={cell}
+                    updateCellOnClient={updateCell}
+                    updateCellOnServer={updateCellOnServer}
+                    onDeleteCell={onDeleteCell}
+                  />
+                )}
+                {cell.type === 'markdown' && !readOnly && cell.id === assessmentCellId && (
+                  <div
+                    data-testid="assessment"
+                    className="rounded-md border border-ring ring-1 ring-ring"
+                  >
+                    <h5 className="px-3 pt-2 text-sm font-mono font-bold">Assessment</h5>
+                    <MarkdownCell
+                      cell={cell}
+                      updateCellOnClient={updateCell}
+                      updateCellOnServer={updateCellOnServer}
+                      onDeleteCell={onDeleteCell}
+                    />
+                  </div>
+                )}
+
+                {cell.type === 'mcp' && !readOnly && (
+                  <McpCell
+                    cell={cell}
+                    sessionId={session.id}
+                    channel={props.channel}
+                    run={mcpRuns[cell.id]}
+                    servers={mcpServers}
+                    tools={mcpTools}
+                    setResult={setMcpResult}
                     updateCellOnClient={updateCell}
                     updateCellOnServer={updateCellOnServer}
                     onDeleteCell={onDeleteCell}
@@ -445,6 +569,7 @@ function Session(props: SessionProps) {
                 createCodeCell={() => createNewCell('code', allCells.length)}
                 createMarkdownCell={() => createNewCell('markdown', allCells.length)}
                 createGenerateAiCodeCell={() => createNewCell('generate-ai', allCells.length)}
+                createMcpCell={() => createNewCell('mcp', allCells.length)}
                 className={cn('h-14', cells.length === 0 && 'opacity-100')}
               />
             ) : null}
@@ -459,6 +584,7 @@ function InsertCellDivider(props: {
   createCodeCell: () => void;
   createMarkdownCell: () => void;
   createGenerateAiCodeCell: () => void;
+  createMcpCell: () => void;
   language: CodeLanguageType;
   className?: string;
 }) {
@@ -484,10 +610,17 @@ function InsertCellDivider(props: {
           </Button>
           <Button
             variant="secondary"
-            className="border-none rounded-md rounded-l-none"
+            className="border-none rounded-none"
             onClick={props.createMarkdownCell}
           >
             Markdown
+          </Button>
+          <Button
+            variant="secondary"
+            className="border-none rounded-none"
+            onClick={props.createMcpCell}
+          >
+            MCP tool call
           </Button>
           <Button
             variant="secondary"

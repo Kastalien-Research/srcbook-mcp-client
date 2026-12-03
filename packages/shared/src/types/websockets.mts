@@ -29,6 +29,17 @@ import {
   TsServerDefinitionLocationRequestPayloadSchema,
   TsServerDefinitionLocationResponsePayloadSchema,
   TsServerCompletionEntriesPayloadSchema,
+  CellCreatedPayloadSchema,
+  McpProgressPayloadSchema,
+  McpInputRequestPayloadSchema,
+  McpInputResponsePayloadSchema,
+  McpAuthRequestPayloadSchema,
+  McpResultPayloadSchema,
+  McpErrorPayloadSchema,
+  McpResourcesChangedPayloadSchema,
+  OrchestratorStartPayloadSchema,
+  OrchestratorStopPayloadSchema,
+  OrchestratorUpdatedPayloadSchema,
 } from '../schemas/websockets.mjs';
 
 export type CellExecPayloadType = z.infer<typeof CellExecPayloadSchema>;
@@ -80,3 +91,15 @@ export type TsServerDefinitionLocationResponsePayloadType = z.infer<
 export type TsServerCompletionEntriesPayloadType = z.infer<
   typeof TsServerCompletionEntriesPayloadSchema
 >;
+
+export type CellCreatedPayloadType = z.infer<typeof CellCreatedPayloadSchema>;
+export type McpProgressPayloadType = z.infer<typeof McpProgressPayloadSchema>;
+export type McpInputRequestPayloadType = z.infer<typeof McpInputRequestPayloadSchema>;
+export type McpInputResponsePayloadType = z.infer<typeof McpInputResponsePayloadSchema>;
+export type McpAuthRequestPayloadType = z.infer<typeof McpAuthRequestPayloadSchema>;
+export type McpResultPayloadType = z.infer<typeof McpResultPayloadSchema>;
+export type McpErrorPayloadType = z.infer<typeof McpErrorPayloadSchema>;
+export type McpResourcesChangedPayloadType = z.infer<typeof McpResourcesChangedPayloadSchema>;
+export type OrchestratorStartPayloadType = z.infer<typeof OrchestratorStartPayloadSchema>;
+export type OrchestratorStopPayloadType = z.infer<typeof OrchestratorStopPayloadSchema>;
+export type OrchestratorUpdatedPayloadType = z.infer<typeof OrchestratorUpdatedPayloadSchema>;

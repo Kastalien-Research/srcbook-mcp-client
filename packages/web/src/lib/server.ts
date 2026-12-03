@@ -437,3 +437,60 @@ export async function subscribeToMailingList(email: string) {
 
   return response.json();
 }
+
+export type McpServerType = { id: string; url: string };
+
+export type McpToolType = {
+  name: string;
+  title?: string;
+  description?: string;
+  inputSchema?: Record<string, unknown>;
+};
+
+export type McpResourceType = { uri: string; name: string; title?: string };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type McpToolResultType = Record<string, any>;
+
+async function mcpRequest<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(API_BASE_URL + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  const json = response.ok ? await response.json() : null;
+
+  if (!json || json.error !== false) {
+    const reason = typeof json?.result === 'string' ? json.result : `HTTP ${response.status}`;
+    throw new Error(`Request to ${path} failed: ${reason}`);
+  }
+
+  return json.result as T;
+}
+
+export async function listMcpServers(): Promise<McpServerType[]> {
+  return (await mcpRequest<{ servers: McpServerType[] }>('/mcp/servers')).servers;
+}
+
+export function addMcpServer(url: string): Promise<McpServerType> {
+  return mcpRequest<McpServerType>('/mcp/servers', { url });
+}
+
+export async function listMcpTools(serverId: string): Promise<McpToolType[]> {
+  return (await mcpRequest<{ tools: McpToolType[] }>(`/mcp/servers/${serverId}/tools`)).tools;
+}
+
+export async function listMcpResources(serverId: string): Promise<McpResourceType[]> {
+  const result = await mcpRequest<{ resources: McpResourceType[] }>(
+    `/mcp/servers/${serverId}/resources`,
+  );
+  return result.resources;
+}
+
+export function loadMcpCellResult(
+  sessionId: string,
+  cellId: string,
+): Promise<McpToolResultType | null> {
+  return mcpRequest<McpToolResultType | null>(`/sessions/${sessionId}/mcp/${cellId}/result`);
+}

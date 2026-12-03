@@ -5,6 +5,7 @@ import {
   MarkdownCellSchema,
   PackageJsonCellSchema,
   CodeCellSchema,
+  McpCellSchema,
   PlaceholderCellSchema,
   CellSchema,
   CellWithPlaceholderSchema,
@@ -12,6 +13,7 @@ import {
   MarkdownCellUpdateAttrsSchema,
   PackageJsonCellUpdateAttrsSchema,
   CodeCellUpdateAttrsSchema,
+  McpCellUpdateAttrsSchema,
   CellUpdateAttrsSchema,
   SrcbookMetadataSchema,
 } from '../schemas/cells.mjs';
@@ -20,6 +22,7 @@ export type TitleCellType = z.infer<typeof TitleCellSchema>;
 export type MarkdownCellType = z.infer<typeof MarkdownCellSchema>;
 export type PackageJsonCellType = z.infer<typeof PackageJsonCellSchema>;
 export type CodeCellType = z.infer<typeof CodeCellSchema>;
+export type McpCellType = z.infer<typeof McpCellSchema>;
 export type PlaceholderCellType = z.infer<typeof PlaceholderCellSchema>;
 
 export type CellType = z.infer<typeof CellSchema>;
@@ -29,6 +32,7 @@ export type TitleCellUpdateAttrsType = z.infer<typeof TitleCellUpdateAttrsSchema
 export type MarkdownCellUpdateAttrsType = z.infer<typeof MarkdownCellUpdateAttrsSchema>;
 export type PackageJsonCellUpdateAttrsType = z.infer<typeof PackageJsonCellUpdateAttrsSchema>;
 export type CodeCellUpdateAttrsType = z.infer<typeof CodeCellUpdateAttrsSchema>;
+export type McpCellUpdateAttrsType = z.infer<typeof McpCellUpdateAttrsSchema>;
 export type CellUpdateAttrsType = z.infer<typeof CellUpdateAttrsSchema>;
 
 export type CellErrorType = {

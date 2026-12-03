@@ -7,6 +7,7 @@ import type {
   MarkdownCellType,
   PackageJsonCellType,
   CodeCellType,
+  McpCellType,
   CellErrorType,
 } from '@srcbook/shared';
 import {
@@ -14,6 +15,7 @@ import {
   MarkdownCellUpdateAttrsSchema,
   CodeCellUpdateAttrsSchema,
   PackageJsonCellUpdateAttrsSchema,
+  McpCellUpdateAttrsSchema,
   languageFromFilename,
   extensionsForLanguage,
 } from '@srcbook/shared';
@@ -86,7 +88,7 @@ export async function listSessions(): Promise<Record<string, SessionType>> {
 
 export async function addCell(
   session: SessionType,
-  cell: MarkdownCellType | CodeCellType,
+  cell: MarkdownCellType | CodeCellType | McpCellType,
   index: number,
 ) {
   const cells = insertCellAt(session, cell, index);
@@ -97,6 +99,7 @@ export async function addCell(
     case 'markdown':
       return writeReadmeToDisk(session.dir, session.language, session.cells);
     case 'code':
+    case 'mcp':
       return writeCellToDisk(session.dir, session.language, session.cells, cell);
   }
 }
@@ -222,6 +225,28 @@ async function updateCodeCell(
   });
 }
 
+function updateMcpCell(session: SessionType, cell: McpCellType, updates: any) {
+  const attrs = McpCellUpdateAttrsSchema.parse(updates);
+  const next = {
+    tool: attrs.tool,
+    arguments: attrs.arguments,
+    server: attrs.server ?? cell.server,
+  };
+  return updateCellWithRollback(session, cell, next, async (session, updatedCell) => {
+    try {
+      await writeCellToDisk(
+        session.dir,
+        session.language,
+        session.cells,
+        updatedCell as McpCellType,
+      );
+    } catch (e) {
+      console.error(e);
+      return [{ message: 'An error occurred persisting files to disk' }];
+    }
+  });
+}
+
 /**
  * Use this to rename a code cell's filename.
  */
@@ -289,6 +314,8 @@ export function updateCell(session: SessionType, cell: CellType, updates: CellUp
       return updatePackageJsonCell(session, cell, updates);
     case 'code':
       return updateCodeCell(session, cell, updates);
+    case 'mcp':
+      return updateMcpCell(session, cell, updates);
   }
 }
 async function ensurePrettierInstalled(dir: string): Promise<boolean> {

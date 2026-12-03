@@ -29,6 +29,18 @@ export const CodeCellSchema = z.object({
   status: z.enum(['idle', 'running']),
 });
 
+// A tool call on an MCP server. `server` is the id of a server added through /api/mcp/servers.
+// It is saved as src/<filename>, and a completed run writes its result beside it.
+export const McpCellSchema = z.object({
+  id: z.string(),
+  type: z.literal('mcp'),
+  filename: z.string(),
+  server: z.string(),
+  tool: z.string(),
+  arguments: z.record(z.string(), z.any()),
+  status: z.enum(['idle', 'running', 'needs-input', 'needs-auth']),
+});
+
 // Placeholder cells are used when instructing AI where to insert generated cell(s).
 export const PlaceholderCellSchema = z.object({
   id: z.string(),
@@ -41,6 +53,7 @@ export const CellSchema = z.union([
   MarkdownCellSchema,
   PackageJsonCellSchema,
   CodeCellSchema,
+  McpCellSchema,
 ]);
 
 export const CellWithPlaceholderSchema = z.union([
@@ -48,6 +61,7 @@ export const CellWithPlaceholderSchema = z.union([
   MarkdownCellSchema,
   PackageJsonCellSchema,
   CodeCellSchema,
+  McpCellSchema,
   PlaceholderCellSchema,
 ]);
 
@@ -82,9 +96,16 @@ export const CodeCellUpdateAttrsSchema = z.object({
   source: z.string(),
 });
 
+export const McpCellUpdateAttrsSchema = z.object({
+  server: z.string().optional(),
+  tool: z.string(),
+  arguments: z.record(z.string(), z.any()),
+});
+
 export const CellUpdateAttrsSchema = z.union([
   TitleCellUpdateAttrsSchema,
   MarkdownCellUpdateAttrsSchema,
   PackageJsonCellUpdateAttrsSchema,
   CodeCellUpdateAttrsSchema,
+  McpCellUpdateAttrsSchema,
 ]);

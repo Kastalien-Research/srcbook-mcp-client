@@ -1,5 +1,6 @@
 import type {
   CodeCellType,
+  McpCellType,
   MarkdownCellType,
   PackageJsonCellType,
   TitleCellType,
@@ -17,7 +18,12 @@ export function encode(srcbook: SrcbookWithPlacebolderType, options: { inline: b
   const [firstCell, secondCell, ...remainingCells] = srcbook.cells;
   const titleCell = firstCell as TitleCellType;
   const packageJsonCell = secondCell as PackageJsonCellType;
-  const cells = remainingCells as (MarkdownCellType | CodeCellType | PlaceholderCellType)[];
+  const cells = remainingCells as (
+    | MarkdownCellType
+    | CodeCellType
+    | McpCellType
+    | PlaceholderCellType
+  )[];
 
   const encoded = [
     encodeMetdata(srcbook),
@@ -27,6 +33,8 @@ export function encode(srcbook: SrcbookWithPlacebolderType, options: { inline: b
       switch (cell.type) {
         case 'code':
           return encodeCodeCell(cell, options);
+        case 'mcp':
+          return encodeMcpCell(cell, options);
         case 'markdown':
           return encodeMarkdownCell(cell);
         case 'placeholder':
@@ -95,6 +103,20 @@ function encodeCodeCell(cell: CodeCellType, options: { inline: boolean }) {
         filename: cell.filename,
         filepath: `./src/${cell.filename}`,
       });
+}
+
+export function mcpCellSource(cell: Pick<McpCellType, 'server' | 'tool' | 'arguments'>) {
+  return JSON.stringify(
+    { server: cell.server, tool: cell.tool, arguments: cell.arguments },
+    null,
+    2,
+  );
+}
+
+function encodeMcpCell(cell: McpCellType, options: { inline: boolean }) {
+  return options.inline
+    ? encodeFileInline({ filename: cell.filename, language: 'json', source: mcpCellSource(cell) })
+    : encodeFileExternal({ filename: cell.filename, filepath: `./src/${cell.filename}` });
 }
 
 function encodeFileInline(options: { filename: string; language: string; source: string }) {

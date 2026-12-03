@@ -4,10 +4,12 @@ import type {
   CellType,
   CodeCellType,
   CodeLanguageType,
+  McpCellType,
   PackageJsonCellType,
 } from '@srcbook/shared';
 import { randomid } from '@srcbook/shared';
 import { encode, decode } from '../srcmd.mjs';
+import { mcpCellSource } from '../srcmd/encoding.mjs';
 import { toFormattedJSON } from '../utils.mjs';
 import { readdir } from '../fs-utils.mjs';
 import { SRCBOOKS_DIR } from '../constants.mjs';
@@ -23,13 +25,18 @@ import { buildJSPackageJson, buildTSPackageJson, buildTsconfigJson } from './con
 import type { SessionType } from '../types.mjs';
 import { getSecretsAssociatedWithSession } from '../config.mjs';
 
-function writeCellOnlyToDisk(srcbookDir: string, cell: PackageJsonCellType | CodeCellType) {
+function writeCellOnlyToDisk(
+  srcbookDir: string,
+  cell: PackageJsonCellType | CodeCellType | McpCellType,
+) {
   const path =
     cell.type === 'package.json'
       ? pathToPackageJson(srcbookDir)
       : pathToCodeFile(srcbookDir, cell.filename);
 
-  return fs.writeFile(path, cell.source, { encoding: 'utf8' });
+  const source = cell.type === 'mcp' ? mcpCellSource(cell) + '\n' : cell.source;
+
+  return fs.writeFile(path, source, { encoding: 'utf8' });
 }
 
 export function writeToDisk(
@@ -46,7 +53,7 @@ export function writeToDisk(
   }
 
   for (const cell of srcbook.cells) {
-    if (cell.type === 'package.json' || cell.type === 'code') {
+    if (cell.type === 'package.json' || cell.type === 'code' || cell.type === 'mcp') {
       writes.push(writeCellOnlyToDisk(srcbook.dir, cell));
     }
   }
@@ -58,7 +65,7 @@ export function writeCellToDisk(
   srcbookDir: string,
   language: CodeLanguageType,
   cells: CellType[],
-  cell: PackageJsonCellType | CodeCellType,
+  cell: PackageJsonCellType | CodeCellType | McpCellType,
 ) {
   // Readme must also be updated
   return Promise.all([

@@ -4,6 +4,7 @@ import { languageFromFilename, randomid, SrcbookMetadataSchema } from '@srcbook/
 import type {
   CellType,
   CodeCellType,
+  McpCellType,
   MarkdownCellType,
   PackageJsonCellType,
   TitleCellType,
@@ -306,7 +307,9 @@ function convertToCells(groups: GroupedTokensType[]): CellType[] {
           const cell =
             filename === 'package.json'
               ? convertPackageJson(codeToken)
-              : convertCode(codeToken, filename);
+              : isMcpFilename(filename)
+                ? convertMcp(filename, codeToken.text)
+                : convertCode(codeToken, filename);
           cells.push(cell);
           break;
         }
@@ -356,10 +359,40 @@ function convertCode(token: Tokens.Code, filename: string): CodeCellType {
   };
 }
 
+export function isMcpFilename(filename: string) {
+  return filename.endsWith('.mcp.json');
+}
+
+// The file holds { server, tool, arguments }. A linked cell has no source yet; decodeDir
+// fills it in from disk with parseMcpCellSource.
+export function parseMcpCellSource(source: string) {
+  try {
+    const parsed = JSON.parse(source);
+    return {
+      server: typeof parsed.server === 'string' ? parsed.server : '',
+      tool: typeof parsed.tool === 'string' ? parsed.tool : '',
+      arguments:
+        parsed.arguments && typeof parsed.arguments === 'object' && !Array.isArray(parsed.arguments)
+          ? (parsed.arguments as Record<string, any>)
+          : {},
+    };
+  } catch {
+    return { server: '', tool: '', arguments: {} };
+  }
+}
+
+function convertMcp(filename: string, source: string): McpCellType {
+  return { id: randomid(), type: 'mcp', filename, ...parseMcpCellSource(source), status: 'idle' };
+}
+
 // Convert a linked code token to the right cell: either a package.json file or a code cell.
 // We assume that the link is in the format [filename](filePath).
 // We don't populate the source field here, as we will read the file contents later.
-function convertLinkedCode(token: Tokens.Link): CodeCellType | PackageJsonCellType {
+function convertLinkedCode(token: Tokens.Link): CodeCellType | PackageJsonCellType | McpCellType {
+  if (isMcpFilename(token.text)) {
+    return convertMcp(token.text, '');
+  }
+
   return token.text === 'package.json'
     ? {
         id: randomid(),

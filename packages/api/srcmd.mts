@@ -8,7 +8,7 @@ import {
 import type { DecodeResult } from './srcmd/types.mjs';
 
 import { encode } from './srcmd/encoding.mjs';
-import { decode, decodeCells } from './srcmd/decoding.mjs';
+import { decode, decodeCells, parseMcpCellSource } from './srcmd/decoding.mjs';
 
 export { encode, decode, decodeCells };
 
@@ -51,6 +51,16 @@ export async function decodeDir(dir: string): Promise<DecodeResult> {
         pendingFileReads.push(
           fs.readFile(filePath, 'utf-8').then((source) => {
             cell.source = source;
+          }),
+        );
+      }
+    }
+
+    for (const cell of cells) {
+      if (cell.type === 'mcp') {
+        pendingFileReads.push(
+          fs.readFile(pathToCodeFile(dir, cell.filename), 'utf-8').then((source) => {
+            Object.assign(cell, parseMcpCellSource(source));
           }),
         );
       }

@@ -8,7 +8,9 @@
     "VITE_SRCBOOK_DEBUG_RENDER_SESSION_AS_READ_ONLY",
     "SRCBOOK_DISABLE_ANALYTICS",
     "PORT",
-    "HOME"
+    "HOME",
+    "OAUTH_CLIENT_ID",
+    "OAUTH_CLIENT_SECRET"
   ],
   "tasks": {
     "//#format": {},

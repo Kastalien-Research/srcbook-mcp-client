@@ -35,6 +35,10 @@ import { readdir } from '../fs-utils.mjs';
 import { EXAMPLE_SRCBOOKS } from '../srcbook/examples.mjs';
 import { pathToSrcbook } from '../srcbook/path.mjs';
 import { isSrcmdPath } from '../srcmd/paths.mjs';
+import { addServer, findServer, listServers } from '../mcp/store.mjs';
+import { getPrompt, listPrompts, listResources, listTools, readResource } from '../mcp/client.mjs';
+import { AuthRequiredError, finishSignIn, serverUrlForState } from '../mcp/auth.mjs';
+import { readMcpResult } from '../mcp/cells.mjs';
 
 const app: Application = express();
 
@@ -274,6 +278,131 @@ router.delete('/sessions/:id/secrets/:name', cors(), async (req, res) => {
   await disassociateSecretWithSession(name, id);
   await updateSessionEnvTypeDeclarations(id);
   return res.status(204).end();
+});
+
+router.options('/mcp/servers', cors());
+
+router.get('/mcp/servers', cors(), async (_req, res) => {
+  return res.json({ error: false, result: { servers: await listServers() } });
+});
+
+router.post('/mcp/servers', cors(), async (req, res) => {
+  try {
+    return res.json({ error: false, result: await addServer(String(req.body?.url)) });
+  } catch (e) {
+    return res.status(400).json({ error: true, result: (e as Error).message });
+  }
+});
+
+// Runs one request against a server the app has been given. A request that needs a sign-in
+// answers 401 with the URL to send the user to.
+function mcpRoute(
+  handler: (
+    server: NonNullable<Awaited<ReturnType<typeof findServer>>>,
+    req: express.Request,
+  ) => Promise<unknown>,
+) {
+  return async (req: express.Request, res: express.Response) => {
+    const server = await findServer(String(req.params.id));
+    if (!server) {
+      return res.status(404).json({ error: true, result: 'No such MCP server' });
+    }
+    try {
+      return res.json({ error: false, result: await handler(server, req) });
+    } catch (e) {
+      if (e instanceof AuthRequiredError) {
+        return res.status(401).json({
+          error: true,
+          result: { message: e.message, authorizationUrl: e.authorizationUrl },
+        });
+      }
+      console.error(e);
+      return res.status(502).json({ error: true, result: (e as Error).message });
+    }
+  };
+}
+
+router.options('/mcp/servers/:id/*', cors());
+
+router.get(
+  '/mcp/servers/:id/tools',
+  cors(),
+  mcpRoute(async (server) => ({ tools: (await listTools(server)).tools })),
+);
+
+router.get(
+  '/mcp/servers/:id/prompts',
+  cors(),
+  mcpRoute(async (server) => ({ prompts: (await listPrompts(server)).prompts })),
+);
+
+router.get(
+  '/mcp/servers/:id/resources',
+  cors(),
+  mcpRoute(async (server) => ({ resources: (await listResources(server)).resources })),
+);
+
+router.post(
+  '/mcp/servers/:id/prompts/get',
+  cors(),
+  mcpRoute(async (server, req) => {
+    const { messages } = await getPrompt(server, String(req.body?.name), req.body?.arguments ?? {});
+    return { messages };
+  }),
+);
+
+router.post(
+  '/mcp/servers/:id/resources/read',
+  cors(),
+  mcpRoute(async (server, req) => {
+    const { contents } = await readResource(server, String(req.body?.uri));
+    return { contents };
+  }),
+);
+
+// Where the authorization server sends the user back to after a sign-in.
+router.get('/mcp/oauth/callback', async (req, res) => {
+  const page = (title: string, detail: string) =>
+    `<!doctype html><meta charset="utf-8"><title>${title}</title>` +
+    `<body style="font-family: system-ui; margin: 4rem auto; max-width: 32rem">` +
+    `<h1 style="font-size: 1.25rem">${title}</h1><p>${detail}</p></body>`;
+
+  const state = typeof req.query.state === 'string' ? req.query.state : null;
+  const code = typeof req.query.code === 'string' ? req.query.code : null;
+  const iss = typeof req.query.iss === 'string' ? req.query.iss : undefined;
+  const url = serverUrlForState(state);
+  const server = url ? (await listServers()).find((s) => s.url === url) : undefined;
+
+  if (!server || !code) {
+    return res
+      .status(400)
+      .send(page('Sign-in failed', 'This sign-in was not started from this notebook.'));
+  }
+
+  try {
+    await finishSignIn(server, code, iss);
+    return res.send(page('Signed in', 'You can close this tab and return to the notebook.'));
+  } catch (e) {
+    console.error(e);
+    return res
+      .status(400)
+      .send(page('Sign-in failed', 'The authorization server did not issue tokens.'));
+  }
+});
+
+router.options('/sessions/:id/mcp/:cellId/result', cors());
+
+router.get('/sessions/:id/mcp/:cellId/result', cors(), async (req, res) => {
+  try {
+    const session = await findSession(req.params.id);
+    const cell = session.cells.find((c) => c.id === req.params.cellId);
+    if (!cell || cell.type !== 'mcp') {
+      return res.status(404).json({ error: true, result: 'No such tool-call cell' });
+    }
+    return res.json({ error: false, result: await readMcpResult(session, cell) });
+  } catch (e) {
+    return res.status(404).json({ error: true, result: (e as Error).message });
+  }
 });
 
 router.options('/settings', cors());

@@ -27,6 +27,17 @@ import {
   TsServerDefinitionLocationResponsePayloadSchema,
   TsServerDefinitionLocationRequestPayloadSchema,
   TsServerCompletionEntriesPayloadSchema,
+  CellCreatedPayloadSchema,
+  McpProgressPayloadSchema,
+  McpInputRequestPayloadSchema,
+  McpInputResponsePayloadSchema,
+  McpAuthRequestPayloadSchema,
+  McpResultPayloadSchema,
+  McpErrorPayloadSchema,
+  McpResourcesChangedPayloadSchema,
+  OrchestratorStartPayloadSchema,
+  OrchestratorStopPayloadSchema,
+  OrchestratorUpdatedPayloadSchema,
 } from '@srcbook/shared';
 import Channel from '@/clients/websocket/channel';
 import WebSocketClient from '@/clients/websocket/client';
@@ -49,6 +60,14 @@ const IncomingSessionEvents = {
   'tsconfig.json:updated': TsConfigUpdatedPayloadSchema,
   'tsserver:cell:definition_location:response': TsServerDefinitionLocationResponsePayloadSchema,
   'tsserver:cell:completions:response': TsServerCompletionEntriesPayloadSchema,
+  'cell:created': CellCreatedPayloadSchema,
+  'mcp:progress': McpProgressPayloadSchema,
+  'mcp:input:request': McpInputRequestPayloadSchema,
+  'mcp:auth:request': McpAuthRequestPayloadSchema,
+  'mcp:result': McpResultPayloadSchema,
+  'mcp:error': McpErrorPayloadSchema,
+  'mcp:resources:changed': McpResourcesChangedPayloadSchema,
+  'orchestrator:updated': OrchestratorUpdatedPayloadSchema,
 };
 
 const OutgoingSessionEvents = {
@@ -69,6 +88,9 @@ const OutgoingSessionEvents = {
   'tsconfig.json:update': TsConfigUpdatePayloadSchema,
   'tsserver:cell:definition_location:request': TsServerDefinitionLocationRequestPayloadSchema,
   'tsserver:cell:completions:request': TsServerQuickInfoRequestPayloadSchema,
+  'mcp:input:response': McpInputResponsePayloadSchema,
+  'orchestrator:start': OrchestratorStartPayloadSchema,
+  'orchestrator:stop': OrchestratorStopPayloadSchema,
 };
 
 export class SessionChannel extends Channel<

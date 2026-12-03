@@ -11,7 +11,7 @@ export type AiProviderType = (typeof AiProvider)[keyof typeof AiProvider];
 
 export const defaultModels: Record<AiProviderType, string> = {
   [AiProvider.OpenAI]: 'chatgpt-4o-latest',
-  [AiProvider.Anthropic]: 'claude-3-5-sonnet-latest',
+  [AiProvider.Anthropic]: 'claude-opus-5-5',
   [AiProvider.Custom]: 'mistral-nemo',
   [AiProvider.XAI]: 'grok-beta',
   [AiProvider.Gemini]: 'gemini-1.5-pro-latest',

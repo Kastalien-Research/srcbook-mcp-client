@@ -20,6 +20,9 @@ import { shouldNpmInstall, missingUndeclaredDeps } from '../deps.mjs';
 import processes from '../processes.mjs';
 import type {
   CodeCellType,
+  McpInputResponsePayloadType,
+  OrchestratorStartPayloadType,
+  OrchestratorStopPayloadType,
   PackageJsonCellType,
   CellExecPayloadType,
   DepsInstallPayloadType,
@@ -56,6 +59,9 @@ import {
   TsConfigUpdatePayloadSchema,
   TsServerQuickInfoRequestPayloadSchema,
   TsServerDefinitionLocationRequestPayloadSchema,
+  McpInputResponsePayloadSchema,
+  OrchestratorStartPayloadSchema,
+  OrchestratorStopPayloadSchema,
 } from '@srcbook/shared';
 import tsservers from '../tsservers.mjs';
 import { TsServer } from '../tsserver/tsserver.mjs';
@@ -63,10 +69,17 @@ import WebSocketServer, { MessageContextType } from './ws-client.mjs';
 import { filenameFromPath, pathToCodeFile } from '../srcbook/path.mjs';
 import { normalizeDiagnostic } from '../tsserver/utils.mjs';
 import { removeCodeCellFromDisk } from '../srcbook/index.mjs';
+import { answerMcpCell, resultFilename, runMcpCell, stopMcpCell } from '../mcp/cells.mjs';
+import { startOrchestrator, stopOrchestrator } from '../mcp/orchestrator.mjs';
 
 type SessionsContextType = MessageContextType<'sessionId'>;
 
 const wss = new WebSocketServer();
+
+function sessionBroadcast(session: SessionType) {
+  return (event: string, payload: Record<string, any>) =>
+    wss.broadcast(`session:${session.id}`, event, payload);
+}
 
 function addRunningProcess(
   session: SessionType,
@@ -113,6 +126,12 @@ async function nudgeMissingDeps(wss: WebSocketServer, session: SessionType) {
 async function cellExec(payload: CellExecPayloadType, context: SessionsContextType) {
   const session = await findSession(context.params.sessionId);
   const cell = findCell(session, payload.cellId);
+
+  if (cell?.type === 'mcp') {
+    runMcpCell(session, cell.id, sessionBroadcast(session));
+    return;
+  }
+
   if (!cell || cell.type !== 'code') {
     console.error(`Cannot execute cell with id ${payload.cellId}; cell not found.`);
     return;
@@ -304,6 +323,11 @@ async function depsValidate(_payload: DepsValidatePayloadType, context: Sessions
 async function cellStop(payload: CellStopPayloadType, context: SessionsContextType) {
   const session = await findSession(context.params.sessionId);
   const cell = findCell(session, payload.cellId);
+
+  if (cell?.type === 'mcp') {
+    stopMcpCell(session, cell.id);
+    return;
+  }
 
   if (!cell || cell.type !== 'code') {
     return;
@@ -579,13 +603,22 @@ async function cellDelete(payload: CellDeletePayloadType, context: SessionsConte
     properties: { cellType: cell.type },
   });
 
-  if (cell.type !== 'markdown' && cell.type !== 'code') {
+  if (cell.type !== 'markdown' && cell.type !== 'code' && cell.type !== 'mcp') {
     throw new Error(`Cannot delete cell of type '${cell.type}'`);
+  }
+
+  if (cell.type === 'mcp') {
+    stopMcpCell(session, cell.id);
   }
 
   const updatedCells = removeCell(session, cell.id);
 
   const updatedSession = await updateSession(session, { cells: updatedCells });
+
+  if (cell.type === 'mcp') {
+    removeCodeCellFromDisk(updatedSession.dir, cell.filename).catch(() => {});
+    removeCodeCellFromDisk(updatedSession.dir, resultFilename(cell)).catch(() => {});
+  }
 
   if (cell.type === 'code') {
     removeCodeCellFromDisk(updatedSession.dir, cell.filename);
@@ -862,8 +895,35 @@ function refreshCodeCellDiagnostics(session: SessionType, cell: CodeCellType) {
   }
 }
 
+async function mcpInputResponse(
+  payload: McpInputResponsePayloadType,
+  context: SessionsContextType,
+) {
+  const session = await findSession(context.params.sessionId);
+  answerMcpCell(session, payload.cellId, payload.inputResponses);
+}
+
+async function orchestratorStart(
+  payload: OrchestratorStartPayloadType,
+  context: SessionsContextType,
+) {
+  const session = await findSession(context.params.sessionId);
+  startOrchestrator(session, payload.question, sessionBroadcast(session));
+}
+
+async function orchestratorStop(
+  _payload: OrchestratorStopPayloadType,
+  context: SessionsContextType,
+) {
+  const session = await findSession(context.params.sessionId);
+  stopOrchestrator(session);
+}
+
 wss
   .channel('session:<sessionId>')
+  .on('mcp:input:response', McpInputResponsePayloadSchema, mcpInputResponse)
+  .on('orchestrator:start', OrchestratorStartPayloadSchema, orchestratorStart)
+  .on('orchestrator:stop', OrchestratorStopPayloadSchema, orchestratorStop)
   .on('cell:exec', CellExecPayloadSchema, cellExec)
   .on('cell:stop', CellStopPayloadSchema, cellStop)
   .on('cell:create', CellCreatePayloadSchema, cellCreate)

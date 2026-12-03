@@ -12,6 +12,7 @@ import {
   CodeCellType,
   CodeLanguageType,
   MarkdownCellType,
+  McpCellType,
   TsServerDiagnosticType,
   TsServerSuggestionType,
   getDefaultExtensionForLanguage,
@@ -76,6 +77,20 @@ function buildMarkdownCell(attrs: Partial<MarkdownCellType> = {}): MarkdownCellT
   };
 }
 
+function buildMcpCell(attrs: Partial<McpCellType> = {}): McpCellType {
+  return {
+    server: '',
+    tool: '',
+    arguments: {},
+    // Random, so a name never collides with a cell the server adds on its own.
+    filename: `tool-${randomid(4)}.mcp.json`,
+    ...attrs,
+    id: randomid(),
+    type: 'mcp',
+    status: 'idle',
+  };
+}
+
 type OutputStateType = Record<string, OutputType[]>;
 type TsServerStateType = Record<string, TsServerDiagnosticType[]>;
 
@@ -92,6 +107,8 @@ interface CellsContextType {
   ) => CodeCellType;
   createMarkdownCell: (idx: number, attrs?: Partial<MarkdownCellType>) => MarkdownCellType;
   createGenerateAiCell: (idx: number) => GenerateAICellType;
+  createMcpCell: (idx: number, attrs?: Partial<McpCellType>) => McpCellType;
+  insertCellIfMissing: (cell: ClientCellType, idx: number) => void;
   hasOutput: (id: string, type?: 'stdout' | 'stderr') => boolean;
   getOutput: (id: string, type?: 'stdout' | 'stderr') => Array<OutputType>;
   setOutput: (id: string, output: OutputType | OutputType[]) => void;
@@ -201,6 +218,25 @@ export const CellsProvider: React.FC<{ cells: ClientCellType[]; children: ReactN
     [insertCellAt],
   );
 
+  const createMcpCell = useCallback(
+    (idx: number, attrs?: Partial<McpCellType>) => {
+      const cell = buildMcpCell(attrs);
+      insertCellAt(cell, idx);
+      return cell;
+    },
+    [insertCellAt],
+  );
+
+  // For cells the server adds itself. The client that asked for a cell already has it.
+  const insertCellIfMissing = useCallback(
+    (cell: ClientCellType, idx: number) => {
+      if (!cellsRef.current.some((c) => c.id === cell.id)) {
+        insertCellAt(cell, idx);
+      }
+    },
+    [insertCellAt],
+  );
+
   const hasOutput = useCallback((id: string, type?: 'stdout' | 'stderr') => {
     const output = outputRef.current[id] || [];
     const length = type ? output.filter((o) => o.type === type).length : output.length;
@@ -265,6 +301,8 @@ export const CellsProvider: React.FC<{ cells: ClientCellType[]; children: ReactN
         createCodeCell,
         createMarkdownCell,
         createGenerateAiCell,
+        createMcpCell,
+        insertCellIfMissing,
         hasOutput,
         getOutput,
         setOutput,
