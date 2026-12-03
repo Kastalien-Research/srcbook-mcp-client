@@ -8,13 +8,18 @@ uses), an Exa API key and an Anthropic API key. Node 24 and pnpm.
 
 ## Before you open the app
 
-1. Start the research server from its own folder, with its OAuth client in the environment:
+1. Clone and start the research server,
+   [example-research-server](https://github.com/Kastalien-Research/example-research-server),
+   with the OAuth client's ID in the environment:
 
    ```sh
-   ../with-oauth-env.sh pnpm start
+   git clone https://github.com/Kastalien-Research/example-research-server
+   cd example-research-server
+   pnpm install
+   OAUTH_CLIENT_ID=<client ID> pnpm start
    ```
 
-   It listens at `http://localhost:2160/mcp`.
+   It listens at `http://localhost:2160/mcp`. Its README says how to create the OAuth client.
 
 2. Build and start the notebook app from this folder, with the same OAuth client in the
    environment:
