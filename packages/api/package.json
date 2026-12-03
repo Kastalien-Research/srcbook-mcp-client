@@ -26,6 +26,7 @@
     "@ai-sdk/google": "catalog:",
     "@ai-sdk/openai": "catalog:",
     "@ai-sdk/provider": "catalog:",
+    "@modelcontextprotocol/client": "^2.4.0",
     "@srcbook/shared": "workspace:^",
     "ai": "catalog:",
     "better-sqlite3": "^11.3.0",
